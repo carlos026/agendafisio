@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useApp } from '../../App'
 import * as appointmentService from '../../services/appointmentService'
+import { exportMonthByConvenio } from '../../services/excelExport'
 import {
   formatCurrency,
   formatDate,
@@ -128,6 +129,15 @@ export default function FinancePage() {
   function nextMonth() {
     if (month === 12) { setMonth(1); setYear(y => y + 1) }
     else setMonth(m => m + 1)
+  }
+
+  function handleExportMonth() {
+    try {
+      exportMonthByConvenio({ appointments, patients, customConvenios, year, month })
+    } catch (err) {
+      console.error(err)
+      alert('Não foi possível gerar a planilha. Tente novamente.')
+    }
   }
 
   function handleTogglePaid(id) {
@@ -336,6 +346,16 @@ export default function FinancePage() {
               </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            className="btn btn-outline btn-full finance-export-btn"
+            onClick={handleExportMonth}
+            disabled={totalApts === 0}
+            title={totalApts === 0 ? 'Nenhum atendimento concluído neste mês' : 'Baixar planilha (.xlsx) com os atendimentos do mês separados por convênio'}
+          >
+            📊 Exportar planilha do mês por convênio
+          </button>
 
           <div className="filter-tabs">
             {[

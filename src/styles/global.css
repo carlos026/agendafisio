@@ -771,6 +771,17 @@ body {
   overflow: hidden;
 }
 
+.finance-export-btn {
+  margin-bottom: 16px;
+  background: var(--white);
+}
+
+.finance-export-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .finance-breakdown-toggle {
   width: 100%;
   min-height: 52px;

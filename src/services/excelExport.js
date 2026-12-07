@@ -158,6 +158,116 @@ function applyColumnWidths(ws, data) {
   ws['!cols'] = headers.map(h => ({ wch: Math.max(h.length + 2, 12) }))
 }
 
+// ---- toSheetName ----
+// Nome de aba válido no Excel: máx. 31 caracteres, sem : \ / ? * [ ]
+// e único dentro da pasta de trabalho (usedNames é mutado)
+function toSheetName(name, usedNames) {
+  const base = (name || 'Sem nome').replace(/[:\\/?*[\]]/g, '-').trim().slice(0, 31) || 'Sem nome'
+  let candidate = base
+  let n = 2
+  while (usedNames.has(candidate.toLowerCase())) {
+    const suffix = ` (${n++})`
+    candidate = base.slice(0, 31 - suffix.length) + suffix
+  }
+  usedNames.add(candidate.toLowerCase())
+  return candidate
+}
+
+const round2 = (v) => parseFloat((v || 0).toFixed(2))
+
+// ---- exportMonthByConvenio ----
+// Planilha com os atendimentos concluídos de um mês, separados por convênio:
+//   Aba "Resumo"   — quantidade e valores (total/recebido/a receber) por convênio
+//   Uma aba por convênio que tenha atendimentos no mês
+// Considera apenas atendimentos concluídos (mesmo critério da tela Financeiro).
+export function exportMonthByConvenio({ appointments, patients, customConvenios = [], year, month }) {
+  const patientMap = {}
+  patients.forEach(p => { patientMap[p.id] = p })
+
+  const prefix = `${year}-${String(month).padStart(2, '0')}`
+  const monthApts = appointments
+    .filter(a => a.date?.startsWith(prefix) && a.status === 'completed')
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''))
+
+  const groups = [
+    { id: 'particular', label: 'Particular' },
+    { id: 'convenio',   label: 'Convênio' },
+    ...customConvenios.map(c => ({ id: c.id, label: c.name })),
+    { id: '',           label: 'Não informado' },
+  ].map(g => ({
+    ...g,
+    apts: monthApts.filter(a => (patientMap[a.patientId]?.convenio || '') === g.id),
+  }))
+
+  // Pacientes com convênio que não existe mais nas configurações → "Não informado"
+  const knownIds = new Set(groups.map(g => g.id))
+  const orphan = monthApts.filter(a => !knownIds.has(patientMap[a.patientId]?.convenio || ''))
+  groups[groups.length - 1].apts.push(...orphan)
+
+  const wb = XLSX.utils.book_new()
+  const usedNames = new Set()
+
+  // Aba Resumo
+  const sum = (list) => list.reduce((s, a) => s + (a.value || 0), 0)
+  const summaryRows = groups
+    .filter(g => g.id !== '' || g.apts.length > 0)
+    .map(g => {
+      const paid = g.apts.filter(a => a.paid)
+      return {
+        'Convênio':           g.label,
+        'Atendimentos':       g.apts.length,
+        'Pacientes':          new Set(g.apts.map(a => a.patientId)).size,
+        'Total (R$)':         round2(sum(g.apts)),
+        'Recebido (R$)':      round2(sum(paid)),
+        'A Receber (R$)':     round2(sum(g.apts.filter(a => !a.paid))),
+      }
+    })
+  summaryRows.push({
+    'Convênio':       'TOTAL',
+    'Atendimentos':   monthApts.length,
+    'Pacientes':      new Set(monthApts.map(a => a.patientId)).size,
+    'Total (R$)':     round2(sum(monthApts)),
+    'Recebido (R$)':  round2(sum(monthApts.filter(a => a.paid))),
+    'A Receber (R$)': round2(sum(monthApts.filter(a => !a.paid))),
+  })
+  const wsSum = XLSX.utils.json_to_sheet(summaryRows)
+  applyColumnWidths(wsSum, summaryRows)
+  XLSX.utils.book_append_sheet(wb, wsSum, toSheetName('Resumo', usedNames))
+
+  // Uma aba por convênio com atendimentos
+  groups.filter(g => g.apts.length > 0).forEach(g => {
+    const rows = g.apts.map(apt => {
+      const patient = patientMap[apt.patientId] || {}
+      return {
+        'Paciente':             patient.name || 'Removido',
+        'Data do Atendimento':  isoToDisplay(apt.date),
+        'Horário':              apt.time || '',
+        'Tipo de Atendimento':  apt.serviceType || '',
+        'Tipo de Consulta':     appointmentTypeToLabel(apt.appointmentType),
+        'Sessão':               apt.sessionNumber ?? '',
+        'Total de Sessões':     apt.totalSessions ?? '',
+        'Valor (R$)':           apt.value ?? 0,
+        'Pago':                 apt.paid ? 'Sim' : 'Não',
+        'Observações':          apt.notes || '',
+      }
+    })
+    rows.push({
+      'Paciente':   'TOTAL',
+      'Data do Atendimento': `${rows.length} atendimento${rows.length === 1 ? '' : 's'}`,
+      'Valor (R$)': round2(sum(g.apts)),
+    })
+    const ws = XLSX.utils.json_to_sheet(rows)
+    applyColumnWidths(ws, rows)
+    ws['!cols'][0] = { wch: 30 }
+    XLSX.utils.book_append_sheet(wb, ws, toSheetName(g.label, usedNames))
+  })
+
+  const fileName = `atendimentos-por-convenio-${prefix}.xlsx`
+  XLSX.writeFile(wb, fileName)
+
+  return { fileName, appointmentsExported: monthApts.length }
+}
+
 // ---- exportToXLSX ----
 // Função principal: lê dados do sistema e dispara download do arquivo.
 // fileName: nome sugerido para o arquivo (sem extensão)
