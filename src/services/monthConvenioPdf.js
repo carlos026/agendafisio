@@ -46,7 +46,7 @@ function buildGroups({ appointments, patients, customConvenios, year, month }) {
   const groups = [
     { id: 'particular', label: 'Particular' },
     { id: 'convenio',   label: 'Convênio' },
-    ...customConvenios.map(c => ({ id: c.id, label: c.name })),
+    ...customConvenios.map(c => ({ id: c.id, label: `Convênio - ${c.name}` })),
     { id: '',           label: 'Não informado' },
   ].map(g => ({ ...g, apts: [] }))
 
@@ -225,7 +225,7 @@ export async function exportMonthByConvenioPDF({ appointments, patients, customC
   // ---- Resumo ----
   y = drawSectionTitle(doc, y, 'Resumo', plural(monthApts.length, 'atendimento concluído', 'atendimentos concluídos'))
   const summaryRows = groups
-    .filter(g => g.id !== '' || g.apts.length > 0)
+    .filter(g => g.apts.length > 0) // convênios sem atendimentos no mês não aparecem
     .map(g => [
       g.label,
       g.apts.length,

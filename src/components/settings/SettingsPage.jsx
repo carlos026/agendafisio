@@ -191,7 +191,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="service-type-prices">
                   <div>
-                    <div className="service-type-price-label">Convênio (R$)</div>
+                    <div className="service-type-price-label">Reembolso (R$)</div>
                     <input
                       type="number"
                       className="form-input"
