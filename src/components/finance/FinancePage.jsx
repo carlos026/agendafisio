@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useApp } from '../../App'
 import * as appointmentService from '../../services/appointmentService'
-import { exportMonthByConvenio } from '../../services/excelExport'
+import { exportMonthByConvenioPDF } from '../../services/monthConvenioPdf'
 import {
   formatCurrency,
   formatDate,
@@ -26,6 +26,7 @@ export default function FinancePage() {
   const [month, setMonth]   = useState(current.month)
   const [filter, setFilter] = useState('all')
   const [breakdownOpen, setBreakdownOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   // ---- estado da view "Gráfico" ----
   const [chartYear, setChartYear] = useState(current.year)
@@ -131,12 +132,15 @@ export default function FinancePage() {
     else setMonth(m => m + 1)
   }
 
-  function handleExportMonth() {
+  async function handleExportMonth() {
+    setExporting(true)
     try {
-      exportMonthByConvenio({ appointments, patients, customConvenios, year, month })
+      await exportMonthByConvenioPDF({ appointments, patients, customConvenios, year, month })
     } catch (err) {
       console.error(err)
-      alert('Não foi possível gerar a planilha. Tente novamente.')
+      alert('Não foi possível gerar o PDF. Tente novamente.')
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -351,10 +355,10 @@ export default function FinancePage() {
             type="button"
             className="btn btn-outline btn-full finance-export-btn"
             onClick={handleExportMonth}
-            disabled={totalApts === 0}
-            title={totalApts === 0 ? 'Nenhum atendimento concluído neste mês' : 'Baixar planilha (.xlsx) com os atendimentos do mês separados por convênio'}
+            disabled={totalApts === 0 || exporting}
+            title={totalApts === 0 ? 'Nenhum atendimento concluído neste mês' : 'Baixar PDF com os atendimentos do mês separados por convênio'}
           >
-            📊 Exportar planilha do mês por convênio
+            {exporting ? 'Gerando PDF…' : '📄 Exportar PDF do mês por convênio'}
           </button>
 
           <div className="filter-tabs">
