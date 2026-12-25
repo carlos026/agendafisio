@@ -2,8 +2,18 @@ import React, { useState } from 'react'
 import Modal from '../ui/Modal'
 import { useApp } from '../../App'
 
+// Normaliza o nome para comparação: ignora maiúsculas, acentos e espaços extras
+function normalizeName(name) {
+  return (name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+}
+
 export default function PatientForm({ patient, concluded = false, onSave, onClose }) {
-  const { settings } = useApp()
+  const { settings, patients } = useApp()
   const customConvenios = settings?.customConvenios || []
   const isEditing = Boolean(patient)
 
@@ -27,6 +37,13 @@ export default function PatientForm({ patient, concluded = false, onSave, onClos
 
   function handleSubmit() {
     if (!form.name.trim()) { setError('O nome é obrigatório'); return }
+    const duplicate = (patients || []).find(
+      p => p.id !== patient?.id && normalizeName(p.name) === normalizeName(form.name)
+    )
+    if (duplicate) {
+      setError(`Já existe um paciente cadastrado com o nome "${duplicate.name}"`)
+      return
+    }
     if (!form.mainComplaint.trim())       { setError('A queixa principal é obrigatória'); return }
     const { status, ...rest } = form
     onSave({

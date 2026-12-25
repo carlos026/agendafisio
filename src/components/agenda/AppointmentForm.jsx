@@ -11,11 +11,12 @@ export default function AppointmentForm({ appointment, patients, appointments, s
     return getLastPlanSession(patientId, appointments) !== null
   }
 
-  // No dropdown de paciente ficam de fora: desistentes e quem já concluiu as sessões
-  // (exceto o paciente do próprio agendamento em edição, que deve continuar visível)
+  // No dropdown de paciente ficam de fora: desistentes, quem não iniciou as sessões e quem já
+  // concluiu as sessões (exceto o paciente do próprio agendamento em edição, que deve continuar visível)
   const activePatients = patients.filter(p =>
-    p.active !== false && (p.id === appointment?.patientId || !reachedSessionLimit(p.id))
-  )
+    p.id === appointment?.patientId ||
+    (p.active !== false && !p.naoIniciou && !reachedSessionLimit(p.id))
+  ).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR', { sensitivity: 'base' }))
 
   const [form, setForm] = useState({
     patientId:       appointment?.patientId       || '',
@@ -43,11 +44,17 @@ export default function AppointmentForm({ appointment, patients, appointments, s
       setForm(prev => ({ ...prev, sessionNumber: '' }))
       return
     }
-    // Continua a partir da última sessão registrada; sem sessões anteriores, usa a contagem de atendimentos
+    // Continua a partir da última sessão registrada; sem sessões anteriores, usa a contagem de
+    // atendimentos do tipo sessão (avaliações não contam como sessão)
     const lastSession = findLastSession(form.patientId)
     const nextNumber = lastSession
       ? lastSession.sessionNumber + 1
-      : (appointments || []).filter(a => a.patientId === form.patientId && a.status !== 'cancelled').length + 1
+      : (appointments || []).filter(a =>
+          a.patientId === form.patientId &&
+          a.status !== 'cancelled' &&
+          a.appointmentType !== 'avaliacao' &&
+          a.notes !== 'Avaliação'
+        ).length + 1
     setForm(prev => ({ ...prev, sessionNumber: nextNumber.toString() }))
   }, [form.patientId, hasTotalSessions])
 

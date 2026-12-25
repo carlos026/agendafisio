@@ -46,7 +46,10 @@ export default function PatientsPage() {
   }
 
   const groups = { ativo: [], concluiu: [], desistiu: [], naoIniciou: [] }
-  patients.filter(matches).forEach(p => groups[getGroup(p)].push(p))
+  patients
+    .filter(matches)
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR', { sensitivity: 'base' }))
+    .forEach(p => groups[getGroup(p)].push(p))
   const {
     ativo: activePatients,
     concluiu: concluidoPatients,
